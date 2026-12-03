@@ -28,26 +28,10 @@ export default function App() {
     return window.location.hash.toLowerCase().includes("admin");
   });
 
-  // Admin Authentication State: cryptographic SHA-256 gated session
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(
-    () => {
-      try {
-        return localStorage.getItem("coke_admin_auth") === "true";
-      } catch {
-        return false;
-      }
-    },
-  );
+  // Admin Authentication State held in React memory
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
 
-  const [adminEmail, setAdminEmail] = useState<string>(() => {
-    try {
-      return (
-        localStorage.getItem("coke_admin_email") || "admin@coca-cola.internal"
-      );
-    } catch {
-      return "admin@coca-cola.internal";
-    }
-  });
+  const [adminEmail, setAdminEmail] = useState<string>("admin@coca-cola.internal");
 
   const [toastMessage, setToastMessage] = useState<{
     text: string;
@@ -99,12 +83,6 @@ export default function App() {
   const handleAdminLoginSuccess = (email: string) => {
     setIsAdminAuthenticated(true);
     setAdminEmail(email);
-    try {
-      localStorage.setItem("coke_admin_auth", "true");
-      localStorage.setItem("coke_admin_email", email);
-    } catch (e) {
-      console.error(e);
-    }
     showToast(
       `Access granted! Welcome to Coca-Cola HR Admin Console, ${email}`,
     );
@@ -112,11 +90,6 @@ export default function App() {
 
   const handleAdminLogout = () => {
     setIsAdminAuthenticated(false);
-    try {
-      localStorage.removeItem("coke_admin_auth");
-    } catch (e) {
-      console.error(e);
-    }
     showToast("Admin session locked and logged out.", "info");
   };
 

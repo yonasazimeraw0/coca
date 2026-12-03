@@ -1,14 +1,24 @@
 import React, { useState } from 'react';
-import { Shield, Lock, Mail, Eye, EyeOff, ArrowLeft, KeyRound, AlertCircle, CheckCircle2, Hash } from 'lucide-react';
+import {
+  Shield,
+  Lock,
+  Mail,
+  Eye,
+  EyeOff,
+  ArrowLeft,
+  AlertCircle,
+  Hash,
+  UserPlus,
+  RotateCcw,
+} from 'lucide-react';
 
 interface AdminLoginGateProps {
   onLoginSuccess: (email: string) => void;
   onExit: () => void;
 }
 
-// SHA-256 Cryptographic Hashes of authorized credentials (no plaintext stored or visible)
-const AUTHORIZED_EMAIL_HASH = '9513c1ca4a9ff9803d57ec9e3df8976ba9d065e566b918d4c7910474b0fbbace';
-const AUTHORIZED_PASSWORD_HASH = '732517f3322476bc76af301f564682d67029d9a37289c6e220dcc98629b1a723';
+const EMAIL_HASH_KEY = 'coke_admin_email_hash';
+const PASSWORD_HASH_KEY = 'coke_admin_password_hash';
 
 /**
  * Computes SHA-256 hex string using Web Crypto API with pure JS fallback
@@ -25,7 +35,6 @@ async function computeSha256Hex(message: string): Promise<string> {
     console.warn('SubtleCrypto error, using fallback:', e);
   }
 
-  // Pure JavaScript SHA-256 fallback for environments where crypto.subtle is restricted
   return fallbackSha256(message);
 }
 
@@ -35,14 +44,15 @@ function fallbackSha256(ascii: string): string {
   }
   const mathPow = Math.pow;
   const maxWord = mathPow(2, 32);
-  let lengthProperty = 'length';
-  let i = 0, j = 0;
+  const lengthProperty = 'length';
+  let i = 0;
+  let j = 0;
   let result = '';
   const words: number[] = [];
   const asciiBitLength = ascii[lengthProperty] * 8;
-  
+
   let hash: number[] = [];
-  let k: number[] = [];
+  const k: number[] = [];
   let primeCounter = 0;
 
   const isComposite: { [key: number]: boolean } = {};
@@ -74,8 +84,14 @@ function fallbackSha256(ascii: string): string {
       w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
     }
 
-    let a = hash[0], b = hash[1], c = hash[2], d = hash[3];
-    let e = hash[4], f = hash[5], g = hash[6], h = hash[7];
+    let a = hash[0];
+    let b = hash[1];
+    let c = hash[2];
+    let d = hash[3];
+    let e = hash[4];
+    let f = hash[5];
+    let g = hash[6];
+    let h = hash[7];
 
     for (i = 0; i < 64; i++) {
       const s1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
@@ -114,19 +130,86 @@ function fallbackSha256(ascii: string): string {
   return result;
 }
 
+function getStoredCredentialHashes(): { emailHash: string; passwordHash: string } | null {
+  try {
+    const emailHash = localStorage.getItem(EMAIL_HASH_KEY);
+    const passwordHash = localStorage.getItem(PASSWORD_HASH_KEY);
+    if (emailHash && passwordHash) {
+      return { emailHash, passwordHash };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
 export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, onExit }) => {
+  const [storedHashes, setStoredHashes] = useState(() => getStoredCredentialHashes());
+  const [isSetupMode, setIsSetupMode] = useState(() => getStoredCredentialHashes() === null);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [showMaskedHint, setShowMaskedHint] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSetupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    setIsLoading(true);
 
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password.trim();
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setErrorMsg('Please enter a valid administrator email address.');
+      return;
+    }
+
+    if (cleanPassword.length < 8) {
+      setErrorMsg('Admin passphrase must be at least 8 characters long.');
+      return;
+    }
+
+    if (cleanPassword !== confirmPassword.trim()) {
+      setErrorMsg('Passphrases do not match. Please re-enter carefully.');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const [emailHash, passwordHash] = await Promise.all([
+        computeSha256Hex(cleanEmail),
+        computeSha256Hex(cleanPassword),
+      ]);
+
+      try {
+        localStorage.setItem(EMAIL_HASH_KEY, emailHash);
+        localStorage.setItem(PASSWORD_HASH_KEY, passwordHash);
+      } catch (storageErr) {
+        console.warn('Could not persist admin hashes:', storageErr);
+      }
+
+      setStoredHashes({ emailHash, passwordHash });
+      setIsSetupMode(false);
+      onLoginSuccess(cleanEmail);
+    } catch (err) {
+      console.error(err);
+      setIsLoading(false);
+      setErrorMsg('Could not configure credentials. Please try again.');
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    if (!storedHashes) {
+      setIsSetupMode(true);
+      return;
+    }
+
+    setIsLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
       const cleanPassword = password.trim();
@@ -136,11 +219,14 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
         computeSha256Hex(cleanPassword),
       ]);
 
-      if (inputEmailHash === AUTHORIZED_EMAIL_HASH && inputPasswordHash === AUTHORIZED_PASSWORD_HASH) {
+      if (
+        inputEmailHash === storedHashes.emailHash &&
+        inputPasswordHash === storedHashes.passwordHash
+      ) {
         onLoginSuccess(cleanEmail);
       } else {
         setIsLoading(false);
-        if (inputEmailHash !== AUTHORIZED_EMAIL_HASH) {
+        if (inputEmailHash !== storedHashes.emailHash) {
           setErrorMsg('Access Denied: Unrecognized administrator email signature.');
         } else {
           setErrorMsg('Access Denied: Invalid security passphrase.');
@@ -151,6 +237,20 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
       setIsLoading(false);
       setErrorMsg('Cryptographic verification failed. Please try again.');
     }
+  };
+
+  const handleResetCredentials = () => {
+    try {
+      localStorage.removeItem(EMAIL_HASH_KEY);
+      localStorage.removeItem(PASSWORD_HASH_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setStoredHashes(null);
+    setIsSetupMode(true);
+    setPassword('');
+    setConfirmPassword('');
+    setErrorMsg('');
   };
 
   return (
@@ -185,49 +285,37 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
             Global HR Administration Portal
           </h2>
           <p className="mt-1 text-xs text-neutral-400">
-            Restricted Enterprise Access • Candidate Governance & Review
+            {isSetupMode
+              ? 'Create your administrator login credentials'
+              : 'Restricted Enterprise Access • Candidate Governance & Review'}
           </p>
         </div>
       </div>
 
-      {/* Login Card */}
+      {/* Login / Setup Card */}
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md relative z-10">
         <div className="rounded-3xl border border-white/10 bg-[#14141b]/95 p-6 sm:p-8 shadow-2xl backdrop-blur-xl">
-          
           {/* Security & Cryptographic Protection Indicator */}
           <div className="mb-6 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2.5">
-                <div className="h-8 w-8 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
-                  <Hash className="h-4 w-4" />
-                </div>
-                <div>
-                  <div className="flex items-center space-x-1.5">
-                    <span className="text-xs font-bold text-white">SHA-256 Cryptographic Shield</span>
-                    <span className="rounded bg-emerald-500/20 text-emerald-400 text-[9px] px-1.5 py-0.5 font-mono font-semibold">ENCRYPTED</span>
-                  </div>
-                  <p className="text-[11px] text-neutral-400">
-                    Zero plaintext credentials stored in code or memory.
-                  </p>
-                </div>
+            <div className="flex items-center space-x-2.5">
+              <div className="h-8 w-8 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-400 shrink-0">
+                <Hash className="h-4 w-4" />
               </div>
-            </div>
-
-            {/* Hidden/Masked hint toggle */}
-            <div className="mt-2.5 pt-2 border-t border-white/5 flex items-center justify-between text-[11px]">
-              <button
-                type="button"
-                onClick={() => setShowMaskedHint(!showMaskedHint)}
-                className="text-neutral-400 hover:text-neutral-200 transition-colors inline-flex items-center space-x-1 font-mono text-[10px]"
-              >
-                <span>{showMaskedHint ? 'Hide Credential Mask' : 'Show Credential Mask'}</span>
-              </button>
-
-              {showMaskedHint && (
-                <span className="text-neutral-300 font-mono text-[10px] bg-neutral-900 px-2 py-0.5 rounded border border-neutral-800">
-                  z***@gmail.com / z***123
-                </span>
-              )}
+              <div>
+                <div className="flex items-center space-x-1.5">
+                  <span className="text-xs font-bold text-white">
+                    {isSetupMode ? 'Admin Credential Setup' : 'SHA-256 Cryptographic Shield'}
+                  </span>
+                  <span className="rounded bg-emerald-500/20 text-emerald-400 text-[9px] px-1.5 py-0.5 font-mono font-semibold">
+                    ENCRYPTED
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-400">
+                  {isSetupMode
+                    ? 'Choose an email and passphrase (8+ chars) to protect the Admin Portal.'
+                    : 'Zero plaintext credentials stored in code or memory.'}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -239,8 +327,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            
+          <form onSubmit={isSetupMode ? handleSetupSubmit : handleLoginSubmit} className="space-y-4">
             {/* Email Field */}
             <div>
               <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
@@ -276,7 +363,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder={isSetupMode ? 'Minimum 8 characters' : '••••••••••••'}
                   required
                   className="w-full rounded-xl border border-neutral-700 bg-[#0c0c10] py-2.5 pl-10 pr-10 text-xs sm:text-sm text-white placeholder-neutral-500 focus:border-[#F40009] focus:outline-none transition-colors"
                   id="admin-login-password"
@@ -292,6 +379,29 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
               </div>
             </div>
 
+            {/* Confirm Password Field (Setup Mode Only) */}
+            {isSetupMode && (
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
+                  Confirm Admin Passphrase
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-500">
+                    <Lock className="h-4 w-4" />
+                  </div>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter passphrase"
+                    required
+                    className="w-full rounded-xl border border-neutral-700 bg-[#0c0c10] py-2.5 pl-10 pr-4 text-xs sm:text-sm text-white placeholder-neutral-500 focus:border-[#F40009] focus:outline-none transition-colors"
+                    id="admin-setup-confirm-password"
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Submit Button */}
             <div className="pt-2">
               <button
@@ -302,6 +412,11 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
               >
                 {isLoading ? (
                   <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : isSetupMode ? (
+                  <>
+                    <UserPlus className="h-4 w-4" />
+                    <span>Save Admin Credentials & Enter</span>
+                  </>
                 ) : (
                   <>
                     <Lock className="h-4 w-4" />
@@ -310,16 +425,29 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess, 
                 )}
               </button>
             </div>
-
           </form>
 
+          {/* Reset Link when already configured */}
+          {!isSetupMode && (
+            <div className="mt-4 text-center">
+              <button
+                type="button"
+                onClick={handleResetCredentials}
+                className="inline-flex items-center space-x-1.5 text-[11px] text-neutral-400 hover:text-white transition-colors"
+                id="btn-reset-admin-credentials"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Forgot credentials? Reset admin login</span>
+              </button>
+            </div>
+          )}
+
           {/* Security Notice */}
-          <div className="mt-6 pt-5 border-t border-white/5 text-center">
+          <div className="mt-5 pt-5 border-t border-white/5 text-center">
             <p className="text-[10px] text-neutral-500 leading-relaxed">
-              Protected by Coca-Cola Global Enterprise HR Security Governance. All administrative events are monitored and audit-logged.
+              Protected by Coca-Cola Global Enterprise HR Security Governance.
             </p>
           </div>
-
         </div>
       </div>
     </div>
