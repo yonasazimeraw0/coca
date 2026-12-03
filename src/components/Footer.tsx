@@ -72,6 +72,11 @@ export const Footer: React.FC<FooterProps> = ({
                   FAQ & Support
                 </a>
               </li>
+              <li>
+                <a href="#candidates-section" className="text-[#ff5c63] hover:text-[#f40009] font-medium transition-colors">
+                  International Candidates
+                </a>
+              </li>
             </ul>
           </div>
 

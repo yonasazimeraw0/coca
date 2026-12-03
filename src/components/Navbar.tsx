@@ -93,6 +93,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             FAQ
           </button>
+          <button
+            onClick={() => scrollToSection('candidates-section')}
+            className="text-sm font-semibold text-[#ff4d55] transition-colors hover:text-[#f40009]"
+            id="nav-link-candidates"
+          >
+            Candidates
+          </button>
         </nav>
 
         {/* Action Buttons */}
@@ -162,6 +169,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="text-left text-sm font-medium text-neutral-300"
             >
               FAQ
+            </button>
+            <button
+              onClick={() => scrollToSection('candidates-section')}
+              className="text-left text-sm font-semibold text-[#ff4d55]"
+            >
+              Candidates
             </button>
             {onNavigateAdmin && (
               <div className="pt-2 flex flex-col gap-2">

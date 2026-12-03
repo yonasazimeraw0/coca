@@ -7,6 +7,7 @@ import { DiscoverSection } from "./components/DiscoverSection";
 import { WhatWeDoCustomers } from "./components/WhatWeDoCustomers";
 import { LatestNews } from "./components/LatestNews";
 import { FaqSection } from "./components/FaqSection";
+import { CandidatesDirectorySection } from "./components/CandidatesDirectorySection";
 import { AdminPortal } from "./components/AdminPortal";
 import { AdminLoginGate } from "./components/AdminLoginGate";
 import { Footer } from "./components/Footer";
@@ -267,6 +268,9 @@ while (usedIds.has(newId)) {
 
         {/* 6. FAQ */}
         <FaqSection />
+
+        {/* 7. International Candidates Roster (Approved, Pending, Rejected) */}
+        <CandidatesDirectorySection applicants={applicants} />
       </main>
 
       {/* Main Website Footer */}
