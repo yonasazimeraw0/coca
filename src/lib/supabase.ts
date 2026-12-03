@@ -75,7 +75,9 @@ async function uploadPhoto(
       upsert: true,
     });
 
-  if (uploadError) throw uploadError;
+  if (uploadError) {
+    throw new Error(uploadError.message || "Failed to upload candidate photo.");
+  }
 
   return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(storagePath).data
     .publicUrl;
@@ -120,7 +122,7 @@ export async function saveApplicantToSupabase(
     await supabase.storage
       .from(PHOTO_BUCKET)
       .remove([`${applicant.id}.${row.photoUrl.split(".").pop()}`]);
-    throw error;
+    throw new Error(error.message || "Failed to insert applicant into Supabase.");
   }
 
   return mapApplicantRow(data);
@@ -137,7 +139,7 @@ export async function updateApplicantStatusInSupabase(
     .update({ status })
     .eq("id", id);
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || "Failed to update status.");
 }
 
 export async function updateApplicantInSupabase(
@@ -164,7 +166,7 @@ export async function updateApplicantInSupabase(
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || "Failed to update applicant.");
   return mapApplicantRow(data);
 }
 
@@ -181,7 +183,7 @@ export async function deleteApplicantFromSupabase(id: string): Promise<void> {
     .eq("id", id)
     .select("id");
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || "Failed to delete applicant.");
 
   if (!data || data.length === 0) {
     throw new Error(

@@ -19,6 +19,8 @@ create table if not exists public.applicants (
   created_at timestamptz not null default now()
 );
 
+alter table public.applicants drop column if exists otp;
+
 alter table public.applicants enable row level security;
 
 -- The current app uses its own local admin gate, not Supabase Auth.

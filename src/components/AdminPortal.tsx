@@ -280,11 +280,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         notes: "Verified via Coca-Cola Global HR Administration Portal",
       });
     } catch (error) {
-      setRegistrationError(
+      const msg =
         error instanceof Error
           ? error.message
-          : "Candidate registration failed.",
-      );
+          : typeof error === "object" && error !== null && "message" in error
+            ? String((error as { message: unknown }).message)
+            : "Candidate registration failed.";
+      setRegistrationError(msg);
     } finally {
       setIsRegistering(false);
     }
